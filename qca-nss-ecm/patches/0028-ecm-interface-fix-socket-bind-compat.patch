@@ -1,0 +1,24 @@
+Subject: [PATCH] qca-nss-ecm: fix wifi event socket binding
+
+The bind() address argument can be struct sockaddr or sockaddr_unsized.
+Linux 6.19 uses the latter, as did 6.18.57 through 6.18.60 before stable
+commit 9d275d40b6ec reverted the conversion in 6.18.61.
+
+Use kernel_bind() with a void pointer so C converts the netlink address
+to the type declared by the kernel, without relying on version checks.
+
+Pass the size of the actual netlink address so kernel_bind() does not
+copy beyond the sockaddr_nl object.
+
+---
+--- a/ecm_interface.c
++++ b/ecm_interface.c
+@@ -8209,7 +8209,7 @@ static void ecm_interface_wifi_event_thr
+ 	saddr.nl_groups = RTNLGRP_LINK;
+ 	saddr.nl_pid    = current->pid;
+ 
+-	err = __ewn.sock->ops->bind(__ewn.sock, (struct sockaddr *)&saddr, sizeof(struct sockaddr));
++	err = kernel_bind(__ewn.sock, (void *)&saddr, sizeof(saddr));
+ 	if (err < 0) {
+ 		DEBUG_ERROR("failed to bind sock\n");
+ 		goto exit2;
